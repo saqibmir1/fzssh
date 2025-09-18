@@ -1,0 +1,59 @@
+.TH FZSSH 1 "December 2023" "fzssh v1.0" "User Commands"
+.SH NAME
+fzssh \- Fuzzy SSH connection manager
+.SH SYNOPSIS
+.B fzssh
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B fzssh
+is a command-line tool for managing SSH connections using a fuzzy finder (fzf).
+It allows you to add, remove, edit, and quickly connect to SSH servers.
+.SH OPTIONS
+.TP
+\fB\-a\fR, \fB\-\-add\fR
+Add a new server configuration
+.TP
+\fB\-e\fR, \fB\-\-edit\fR
+Edit existing server configurations
+.TP
+\fB\-l\fR, \fB\-\-list\fR
+List all configured servers
+.TP
+\fB\-r\fR, \fB\-\-remove\fR
+Remove a server configuration
+.TP
+\fB\-t\fR, \fB\-\-test\fR
+Test connection to a server
+.TP
+\fB\-b\fR, \fB\-\-backup\fR
+Backup configuration file
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Show help message
+.SH CONFIGURATION
+The configuration file is located at
+.I ~/.config/fzssh/config
+and uses JSON format.
+.SH EXAMPLES
+Add a new server:
+.PP
+.B fzssh --add
+.PP
+List all servers:
+.PP
+.B fzssh --list
+.PP
+Connect to a server:
+.PP
+.B fzssh
+.SH FILES
+.I ~/.config/fzssh/config
+.RS
+The configuration file.
+.RE
+.SH AUTHOR
+Written by Saqib Mir.
+.SH "SEE ALSO"
+.BR ssh (1),
+.BR fzf (1),
+.BR jq (1)

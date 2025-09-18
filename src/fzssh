@@ -1,0 +1,371 @@
+#!/bin/bash
+
+VERSION="1.0.0"
+
+CONFIG_FILE="$HOME/.config/fzssh/config"
+
+# Basic checks
+if ! command -v fzf &> /dev/null; then
+    echo "Error: fzf not installed. Please install fzf first."
+    exit 1
+fi
+
+if ! command -v jq &> /dev/null; then
+    echo "Error: jq not installed. Please install jq first."
+    exit 1
+fi
+
+# Helper functions
+show_help() {
+    echo "Usage: fzssh [OPTIONS]"
+    echo
+    echo "fzssh - Fuzzy SSH connection manager"
+    echo
+    echo "Options:"
+    echo "  --add, -a            Add a new server configuration"
+    echo "  --edit, -e           Edit existing server configurations"
+    echo "  --list, -l           List all configured servers"
+    echo "  --remove, -r         Remove a server configuration"
+    echo "  --test, -t           Test connection to a server"
+    echo "  --backup, -b         Backup configuration file"
+    echo "  --help, -h           Show this help message"
+    echo
+    echo "Without options: Launch fuzzy finder to select and connect to a server"
+    echo
+    echo "Config file location: $CONFIG_FILE"
+    echo
+    echo "Config file format (JSON array of objects):"
+    echo '  ['
+    echo '    {'
+    echo '      "name": "My Server",'
+    echo '      "tag": "prod",'
+    echo '      "description": "Production server",'
+    echo '      "host": "example.com",'
+    echo '      "user": "username"'
+    echo '    },'
+    echo '    ...'
+    echo '  ]'
+}
+
+create_config_if_missing() {
+    if [ ! -f "$CONFIG_FILE" ]; then
+        echo "Config file not found at $CONFIG_FILE. Creating a new one."
+        mkdir -p "$(dirname "$CONFIG_FILE")"
+        if ! echo "[]" > "$CONFIG_FILE"; then
+            echo "Error: Failed to create config file at $CONFIG_FILE"
+            exit 1
+        fi
+        echo "Created new config file at $CONFIG_FILE"
+    fi
+}
+
+validate_json() {
+    if ! jq empty "$CONFIG_FILE" 2>/dev/null; then
+        echo "Error: Invalid JSON format in $CONFIG_FILE"
+        exit 1
+    fi
+}
+
+add_server() {
+    create_config_if_missing
+    validate_json
+
+    echo "Adding a new server configuration."
+    echo "Please provide the following information:"
+    echo 
+
+    # Get server details with validation
+    while true; do
+        read -p "Name: " name
+        if [ -z "$name" ]; then
+            echo "Error: Name cannot be empty"
+            continue
+        fi
+        # Check if name already exists
+        if jq -e ".[] | select(.name == \"$name\")" "$CONFIG_FILE" > /dev/null 2>&1; then
+            echo "Error: A server with name '$name' already exists"
+            continue
+        fi
+        break
+    done
+
+    read -p "Description: " description
+    if [ -z "$description" ]; then
+        description="$name server"
+    fi
+
+    read -p "Tag (e.g., prod, dev, test): " tag
+    if [ -z "$tag" ]; then
+        tag="general"
+    fi
+
+    while true; do
+        read -p "Username: " user
+        if [ -z "$user" ]; then
+            echo "Error: Username cannot be empty"
+            continue
+        fi
+        break
+    done
+
+    while true; do
+        read -p "Host (IP or domain): " host
+        if [ -z "$host" ]; then
+            echo "Error: Host cannot be empty"
+            continue
+        fi
+        break
+    done
+
+    # Optional port
+    read -p "Port (leave empty for default 22): " port
+    if [ -n "$port" ] && ! [[ "$port" =~ ^[0-9]+$ ]]; then
+        echo "Warning: Port should be numeric, ignoring..."
+        port=""
+    fi
+
+    # Build connection string
+    if [ -n "$port" ]; then
+        host_with_port="$host:$port"
+    else
+        host_with_port="$host"
+    fi
+
+    new_server=$(jq -n \
+        --arg name "$name" \
+        --arg description "$description" \
+        --arg tag "$tag" \
+        --arg user "$user" \
+        --arg host "$host_with_port" \
+        '{name: $name, description: $description, tag: $tag, user: $user, host: $host}')
+
+    # Add to config file
+    if jq ". += [$new_server]" "$CONFIG_FILE" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "$CONFIG_FILE"; then
+        echo "✓ Server '$name' added successfully."
+    else
+        echo "✗ Error: Failed to add server"
+        rm -f "${CONFIG_FILE}.tmp"
+        return 1
+    fi
+}
+
+list_servers() {
+    create_config_if_missing
+    validate_json
+
+    # Check if config has any servers
+    if [ "$(jq length "$CONFIG_FILE")" -eq 0 ]; then
+        echo "No servers configured."
+        echo "Use 'fzssh --add' to add your first server."
+        return 0
+    fi
+
+    echo "Configured servers:"
+    echo "==================="
+    jq -r '.[] | "\(.name) (\(.tag)) - \(.description) -> \(.user)@\(.host)"' "$CONFIG_FILE"
+}
+
+remove_server() {
+    create_config_if_missing
+    validate_json
+
+    # Check if config has any servers
+    if [ "$(jq length "$CONFIG_FILE")" -eq 0 ]; then
+        echo "No servers configured to remove."
+        echo "Use 'fzssh --add' to add servers first."
+        return 0
+    fi
+
+    echo "Select a server to remove:"
+    selected_vm=$(
+        jq -r '.[] | "\(.name) (\(.tag)) - \(.description) -> \(.user)@\(.host)"' "$CONFIG_FILE" | \
+        fzf \
+            --height=15 \
+            --reverse \
+            --prompt="Remove > " \
+            --header="Select server to remove (ESC to cancel):" \
+            --border
+    )
+
+    if [ -z "$selected_vm" ]; then
+        echo "No selection made"
+        return 0
+    fi
+
+    # Find the exact server object to remove by matching the formatted string
+    server_json=$(jq -c '.[]' "$CONFIG_FILE" | while read -r obj; do
+        formatted=$(echo "$obj" | jq -r '"\(.name) (\(.tag)) - \(.description) -> \(.user)@\(.host)"')
+        if [ "$formatted" = "$selected_vm" ]; then
+            echo "$obj"
+            break
+        fi
+    done)
+
+    if [ -z "$server_json" ]; then
+        echo "Error: Could not find the selected server in config."
+        return 1
+    fi
+
+    server_name=$(echo "$server_json" | jq -r '.name')
+
+    # Confirm removal
+    read -p "Are you sure you want to remove '$server_name'? (y/N): " confirm
+    if [[ "$confirm" =~ ^[Yy]$ ]]; then
+        # Remove from config file by matching the full object
+        if jq --argjson target "$server_json" 'map(select(. != $target))' "$CONFIG_FILE" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "$CONFIG_FILE"; then
+            echo "Server '$server_name' removed successfully."
+        else
+            echo "Error: Failed to remove server '$server_name'"
+            rm -f "${CONFIG_FILE}.tmp"
+            return 1
+        fi
+    else
+        echo "Removal cancelled."
+    fi
+}
+
+test_connection() {
+    create_config_if_missing
+    validate_json
+
+    # Check if config has any servers
+    if [ "$(jq length "$CONFIG_FILE")" -eq 0 ]; then
+        echo "No servers configured to test."
+        echo "Use 'fzssh --add' to add servers first."
+        return 0
+    fi
+
+    echo "Select a server to test connection:"
+    selected_vm=$(
+        jq -r '.[] | "\(.name) (\(.tag)) - \(.description) -> \(.user)@\(.host)"' "$CONFIG_FILE" | \
+        fzf \
+            --height=15 \
+            --reverse \
+            --prompt="Test > " \
+            --header="Select server to test (ESC to cancel):" \
+            --border
+    )
+
+    if [ -z "$selected_vm" ]; then
+        echo "No selection made"
+        return 0
+    fi
+
+    # Extract connection string (everything after ->)
+    connection_string=$(echo "$selected_vm" | sed 's/.*-> //')
+
+    echo "Testing connection to: $connection_string"
+    echo "Attempting SSH connection (timeout: 10 seconds)..."
+    
+    if ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no "$connection_string" 'exit' 2>/dev/null; then
+        echo "✓ Connection successful!"
+    else
+        echo "✗ Connection failed!"
+        echo "  This could be due to:"
+        echo "  - Network issues"
+        echo "  - SSH key authentication required"
+        echo "  - Wrong hostname/IP or port"
+        echo "  - Server not running SSH service"
+    fi
+}
+
+backup_config() {
+    create_config_if_missing
+    backup_file="${CONFIG_FILE}.$(date +%Y%m%d_%H%M%S).bak"
+    if cp "$CONFIG_FILE" "$backup_file"; then
+        echo "Backup created at: $backup_file"
+    else
+        echo "Error: Failed to create backup"
+        return 1
+    fi
+}
+
+edit_servers() {
+    create_config_if_missing
+    validate_json
+
+    echo "Opening config file in editor: $CONFIG_FILE"
+    echo "Make sure to maintain valid JSON format!"
+    echo
+    
+    # Create backup before editing
+    backup_config
+    
+    ${EDITOR:-nano} "$CONFIG_FILE"
+    
+    # Validate JSON after editing
+    if validate_json 2>/dev/null; then
+        echo "Config file updated successfully."
+    else
+        echo "Warning: JSON validation failed. Please check your syntax."
+    fi
+}
+
+case "$1" in
+    --add|-a)
+        add_server
+        exit 0
+        ;;
+    --list|-l)
+        list_servers
+        exit 0
+        ;;
+    --remove|-r)
+        remove_server
+        exit 0
+        ;;
+    --test|-t)
+        test_connection
+        exit 0
+        ;;
+    --edit|-e)
+        edit_servers
+        exit 0
+        ;;
+    --version|-V)
+        echo "fzssh version $VERSION"
+        exit 0
+        ;;
+    --backup|-b)
+        backup_config
+        ;;
+    --help|-h)
+        show_help
+        ;;
+    *)
+        # No arguments provided - proceed to server selection
+        create_config_if_missing
+        validate_json
+        
+        # Check if config has any servers
+        if [ "$(jq length "$CONFIG_FILE")" -eq 0 ]; then
+            echo "No servers configured. Use 'fzssh --add' to add servers."
+            exit 0
+        fi
+
+        echo "Available servers:"
+        echo "=================="
+
+        # Main server selection
+        selected_vm=$(
+            jq -r '.[] | "\(.name) (\(.tag)) - \(.description) -> \(.user)@\(.host)"' "$CONFIG_FILE" | \
+            fzf \
+                --height=15 \
+                --reverse \
+                --prompt="SSH > " \
+                --header="Select server to connect (ESC to cancel):" \
+                --border
+        )
+
+        if [ -z "$selected_vm" ]; then
+            echo "No selection made"
+            exit 0
+        fi
+
+        # Extract connection string (everything after ->)
+        connection_string=$(echo "$selected_vm" | sed 's/.*-> //')
+
+        echo "Connecting to: $connection_string"
+        ssh "$connection_string"
+        ;;
+esac

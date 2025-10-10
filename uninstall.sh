@@ -49,7 +49,7 @@ else
     echo -e "${YELLOW}⚠️  $COMPLETIONDIR/fzssh not found${NC}"
 fi
 
-# Update man database
+# Update man db
 if command -v mandb &> /dev/null; then
     sudo mandb
 fi

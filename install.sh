@@ -11,11 +11,27 @@ RED='\033[0;31m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
+# Detect OS
+OS_TYPE="$(uname -s)"
+
 # Default installation paths
 PREFIX="${PREFIX:-/usr/local}"
 BINDIR="${BINDIR:-$PREFIX/bin}"
 MANDIR="${MANDIR:-$PREFIX/share/man/man1}"
-COMPLETIONDIR="${COMPLETIONDIR:-/etc/bash_completion.d}"
+
+# Set completion directory based on OS
+if [ "$OS_TYPE" = "Darwin" ]; then
+    # macOS - use Homebrew paths if available
+    if command -v brew &> /dev/null; then
+        BREW_PREFIX="$(brew --prefix)"
+        COMPLETIONDIR="${COMPLETIONDIR:-$BREW_PREFIX/etc/bash_completion.d}"
+    else
+        COMPLETIONDIR="${COMPLETIONDIR:-/usr/local/etc/bash_completion.d}"
+    fi
+else
+    # Linux
+    COMPLETIONDIR="${COMPLETIONDIR:-/etc/bash_completion.d}"
+fi
 
 echo -e "${BLUE}🚀 Installing fzssh...${NC}"
 echo
@@ -83,18 +99,38 @@ fi
 echo -e "${YELLOW}📂 Installing fzssh...${NC}"
 
 # Create directories if they don't exist
-sudo mkdir -p "$BINDIR"
-sudo mkdir -p "$MANDIR"
-sudo mkdir -p "$COMPLETIONDIR"
+if [ "$OS_TYPE" = "Darwin" ]; then
+    # macOS - don't use sudo for user-writable paths
+    mkdir -p "$BINDIR" 2>/dev/null || sudo mkdir -p "$BINDIR"
+    mkdir -p "$MANDIR" 2>/dev/null || sudo mkdir -p "$MANDIR"
+    mkdir -p "$COMPLETIONDIR" 2>/dev/null || sudo mkdir -p "$COMPLETIONDIR"
+else
+    # Linux - use sudo
+    sudo mkdir -p "$BINDIR"
+    sudo mkdir -p "$MANDIR"
+    sudo mkdir -p "$COMPLETIONDIR"
+fi
 
 # Install main script
-sudo install -m 755 ./src/fzssh "$BINDIR/fzssh"
+if [ -w "$BINDIR" ]; then
+    install -m 755 ./src/fzssh "$BINDIR/fzssh"
+else
+    sudo install -m 755 ./src/fzssh "$BINDIR/fzssh"
+fi
 
 # Install man page
-sudo install -m 644 ./man/fzssh.1 "$MANDIR/fzssh.1"
+if [ -w "$MANDIR" ]; then
+    install -m 644 ./man/fzssh.1 "$MANDIR/fzssh.1"
+else
+    sudo install -m 644 ./man/fzssh.1 "$MANDIR/fzssh.1"
+fi
 
 # Install bash completion
-sudo install -m 644 ./etc/bash_completion.d/fzssh "$COMPLETIONDIR/fzssh"
+if [ -w "$COMPLETIONDIR" ]; then
+    install -m 644 ./etc/bash_completion.d/fzssh "$COMPLETIONDIR/fzssh"
+else
+    sudo install -m 644 ./etc/bash_completion.d/fzssh "$COMPLETIONDIR/fzssh"
+fi
 
 # Create config directory
 mkdir -p "$HOME/.config/fzssh"
@@ -106,8 +142,14 @@ else
 fi
 
 # Update man database
-if command -v mandb &> /dev/null; then
-    sudo mandb
+if [ "$OS_TYPE" = "Darwin" ]; then
+    # macOS doesn't use mandb, man pages are indexed automatically
+    echo -e "${GREEN}✅ Man page installed${NC}"
+else
+    # Linux - update man database
+    if command -v mandb &> /dev/null; then
+        sudo mandb 2>/dev/null || true
+    fi
 fi
 
 # Source completion in current shell if possible
@@ -136,3 +178,11 @@ echo "  fzssh --help    Show help"
 echo "  fzssh           Start interactive mode"
 echo "  man fzssh       View manual page"
 echo
+if [ "$OS_TYPE" = "Darwin" ]; then
+    echo -e "${YELLOW}Note for macOS users:${NC}"
+    echo "  Bash completion is installed at: $COMPLETIONDIR/fzssh"
+    echo "  For bash: Add to ~/.bash_profile:"
+    echo "    [ -f $COMPLETIONDIR/fzssh ] && source $COMPLETIONDIR/fzssh"
+    echo "  For zsh: Completions work automatically if you have bash completion enabled"
+    echo
+fi

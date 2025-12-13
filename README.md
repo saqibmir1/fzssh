@@ -13,28 +13,54 @@ fzssh is a command-line tool for managing SSH connections using a fuzzy finder (
 
 ## Installation
 
+### Prerequisites
+
+Before installing fzssh, ensure you have the following dependencies:
+
+**On macOS:**
+```bash
+brew install fzf jq
+```
+
+**On Linux (Debian/Ubuntu):**
+```bash
+sudo apt update && sudo apt install fzf jq
+```
+
+**On Linux (Fedora):**
+```bash
+sudo dnf install fzf jq
+```
+
+**On Linux (Arch):**
+```bash
+sudo pacman -S fzf jq
+```
+
 ### Quick Install
 
 ```bash
 git clone https://github.com/yourusername/fzssh.git
 cd fzssh
-sudo ./install.sh
+./install.sh
 ```
+
+Note: The installer will automatically detect your OS (macOS or Linux) and use appropriate paths.
 
 ### Manual Installation
 ```bash
 git clone https://github.com/yourusername/fzssh.git
 cd fzssh
-sudo make install
+make install
 ```
 
 ## Uninstallation
 ```bash
 # From the repository directory
-sudo ./uninstall.sh
+./uninstall.sh
 
 # Or using make
-sudo make uninstall
+make uninstall
 ```
 
 
@@ -90,5 +116,16 @@ The configuration file is located at ~/.config/fzssh/config and uses JSON format
 ```
 
 ## Dependencies
-- fzf
-- jq
+- fzf (fuzzy finder)
+- jq (JSON processor)
+- bash (shell)
+
+## Platform Support
+- ✅ Linux (all major distributions)
+- ✅ macOS (with Homebrew recommended)
+
+## Notes for macOS Users
+- The installer automatically detects macOS and uses appropriate paths
+- Homebrew paths are preferred if Homebrew is installed
+- Bash completion is installed to `$(brew --prefix)/etc/bash_completion.d/`
+- Man pages work automatically without needing to run `mandb`

@@ -1,7 +1,17 @@
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 MANDIR ?= $(PREFIX)/share/man/man1
-COMPLETIONDIR ?= /etc/bash_completion.d
+
+# Detect OS and set completion directory
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+    # macOS - use Homebrew path if available
+    BREW_PREFIX := $(shell command -v brew >/dev/null 2>&1 && brew --prefix || echo /usr/local)
+    COMPLETIONDIR ?= $(BREW_PREFIX)/etc/bash_completion.d
+else
+    # Linux
+    COMPLETIONDIR ?= /etc/bash_completion.d
+endif
 
 all:
 	@echo "fzssh is a shell script, no compilation needed"

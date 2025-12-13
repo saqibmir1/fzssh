@@ -10,11 +10,27 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
+# Detect OS
+OS_TYPE="$(uname -s)"
+
 # Default installation paths
 PREFIX="${PREFIX:-/usr/local}"
 BINDIR="${BINDIR:-$PREFIX/bin}"
 MANDIR="${MANDIR:-$PREFIX/share/man/man1}"
-COMPLETIONDIR="${COMPLETIONDIR:-/etc/bash_completion.d}"
+
+# Set completion directory based on OS
+if [ "$OS_TYPE" = "Darwin" ]; then
+    # macOS - use Homebrew paths if available
+    if command -v brew &> /dev/null; then
+        BREW_PREFIX="$(brew --prefix)"
+        COMPLETIONDIR="${COMPLETIONDIR:-$BREW_PREFIX/etc/bash_completion.d}"
+    else
+        COMPLETIONDIR="${COMPLETIONDIR:-/usr/local/etc/bash_completion.d}"
+    fi
+else
+    # Linux
+    COMPLETIONDIR="${COMPLETIONDIR:-/etc/bash_completion.d}"
+fi
 
 echo -e "${YELLOW}🗑️  Uninstalling fzssh...${NC}"
 
@@ -29,29 +45,47 @@ fi
 echo "Removing installed files..."
 
 if [ -f "$BINDIR/fzssh" ]; then
-    sudo rm -f "$BINDIR/fzssh"
+    if [ -w "$BINDIR/fzssh" ]; then
+        rm -f "$BINDIR/fzssh"
+    else
+        sudo rm -f "$BINDIR/fzssh"
+    fi
     echo -e "${GREEN}✅ Removed $BINDIR/fzssh${NC}"
 else
     echo -e "${YELLOW}⚠️  $BINDIR/fzssh not found${NC}"
 fi
 
 if [ -f "$MANDIR/fzssh.1" ]; then
-    sudo rm -f "$MANDIR/fzssh.1"
+    if [ -w "$MANDIR/fzssh.1" ]; then
+        rm -f "$MANDIR/fzssh.1"
+    else
+        sudo rm -f "$MANDIR/fzssh.1"
+    fi
     echo -e "${GREEN}✅ Removed $MANDIR/fzssh.1${NC}"
 else
     echo -e "${YELLOW}⚠️  $MANDIR/fzssh.1 not found${NC}"
 fi
 
 if [ -f "$COMPLETIONDIR/fzssh" ]; then
-    sudo rm -f "$COMPLETIONDIR/fzssh"
+    if [ -w "$COMPLETIONDIR/fzssh" ]; then
+        rm -f "$COMPLETIONDIR/fzssh"
+    else
+        sudo rm -f "$COMPLETIONDIR/fzssh"
+    fi
     echo -e "${GREEN}✅ Removed $COMPLETIONDIR/fzssh${NC}"
 else
     echo -e "${YELLOW}⚠️  $COMPLETIONDIR/fzssh not found${NC}"
 fi
 
 # Update man db
-if command -v mandb &> /dev/null; then
-    sudo mandb
+if [ "$OS_TYPE" = "Darwin" ]; then
+    # macOS doesn't use mandb
+    :
+else
+    # Linux - update man database
+    if command -v mandb &> /dev/null; then
+        sudo mandb 2>/dev/null || true
+    fi
 fi
 
 # Ask about config removal

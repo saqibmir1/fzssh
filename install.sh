@@ -36,6 +36,15 @@ fi
 echo -e "${BLUE}🚀 Installing fzssh...${NC}"
 echo
 
+# Check if running as root on macOS with Homebrew
+if [ "$OS_TYPE" = "Darwin" ] && [ "$EUID" -eq 0 ] && command -v brew &> /dev/null; then
+    echo -e "${RED}❌ Error: Do not run this script with sudo on macOS${NC}"
+    echo "Homebrew does not support running as root."
+    echo "Please run without sudo: ./install.sh"
+    echo "The script will ask for sudo only when needed."
+    exit 1
+fi
+
 # Check if we're in the right directory
 if [ ! -f "./src/fzssh" ]; then
     echo -e "${RED}❌ Error: fzssh script not found in src directory${NC}"
@@ -49,10 +58,15 @@ echo -e "${YELLOW}📦 Checking dependencies...${NC}"
 check_and_install_dep() {
     local dep=$1
     local install_cmd=$2
+    local use_sudo=$3
     
     if ! command -v "$dep" &> /dev/null; then
         echo "Installing $dep..."
-        eval "$install_cmd"
+        if [ "$use_sudo" = "true" ]; then
+            eval "sudo $install_cmd"
+        else
+            eval "$install_cmd"
+        fi
         if [ $? -eq 0 ]; then
             echo -e "${GREEN}✅ $dep installed${NC}"
         else
@@ -64,22 +78,27 @@ check_and_install_dep() {
     fi
 }
 
-# Check and install fzf
-if command -v apt &> /dev/null; then
-    check_and_install_dep "fzf" "sudo apt update && sudo apt install -y fzf"
-    check_and_install_dep "jq" "sudo apt update && sudo apt install -y jq"
-elif command -v brew &> /dev/null; then
-    check_and_install_dep "fzf" "brew install fzf"
-    check_and_install_dep "jq" "brew install jq"
+# Check and install fzf and jq
+if command -v brew &> /dev/null; then
+    # macOS with Homebrew - NO sudo
+    check_and_install_dep "fzf" "brew install fzf" "false"
+    check_and_install_dep "jq" "brew install jq" "false"
+elif command -v apt &> /dev/null; then
+    # Debian/Ubuntu - needs sudo
+    check_and_install_dep "fzf" "apt update && apt install -y fzf" "true"
+    check_and_install_dep "jq" "apt update && apt install -y jq" "true"
 elif command -v yum &> /dev/null; then
-    check_and_install_dep "fzf" "sudo yum install -y fzf"
-    check_and_install_dep "jq" "sudo yum install -y jq"
+    # RHEL/CentOS - needs sudo
+    check_and_install_dep "fzf" "yum install -y fzf" "true"
+    check_and_install_dep "jq" "yum install -y jq" "true"
 elif command -v dnf &> /dev/null; then
-    check_and_install_dep "fzf" "sudo dnf install -y fzf"
-    check_and_install_dep "jq" "sudo dnf install -y jq"
+    # Fedora - needs sudo
+    check_and_install_dep "fzf" "dnf install -y fzf" "true"
+    check_and_install_dep "jq" "dnf install -y jq" "true"
 elif command -v pacman &> /dev/null; then
-    check_and_install_dep "fzf" "sudo pacman -S --noconfirm fzf"
-    check_and_install_dep "jq" "sudo pacman -S --noconfirm jq"
+    # Arch - needs sudo
+    check_and_install_dep "fzf" "pacman -S --noconfirm fzf" "true"
+    check_and_install_dep "jq" "pacman -S --noconfirm jq" "true"
 else
     echo -e "${YELLOW}⚠️  Cannot automatically install dependencies.${NC}"
     echo "Please ensure fzf and jq are installed manually."

@@ -39,13 +39,25 @@ sudo pacman -S fzf jq
 
 ### Quick Install
 
+**On macOS:**
+```bash
+# Install dependencies first (if not already installed)
+brew install fzf jq
+
+# Clone and install (DO NOT use sudo)
+git clone https://github.com/yourusername/fzssh.git
+cd fzssh
+./install.sh
+```
+
+**On Linux:**
 ```bash
 git clone https://github.com/yourusername/fzssh.git
 cd fzssh
 ./install.sh
 ```
 
-Note: The installer will automatically detect your OS (macOS or Linux) and use appropriate paths.
+**Important for macOS users:** Do NOT use `sudo` when running the installer. Homebrew does not support running as root. The script will ask for sudo only when needed for system paths.
 
 ### Manual Installation
 ```bash
